@@ -11,6 +11,7 @@ import {
   MessageSquare,
   KeyRound,
   ReceiptText,
+  Search,
   ShoppingCart,
   Phone,
   ExternalLink,
@@ -72,6 +73,12 @@ const LIENS = [
     chez le comptable, et c'est le seul écran qui le sait.
   */
   { to: '/tickets-z', libelle: 'Tickets Z', icone: ReceiptText, exact: false, direction: true },
+  /*
+    LA RECHERCHE. Le ticket Z arrête une caisse ; celui-ci cherche dedans :
+    ce qu'une cliente a réglé, ce qui reste à encaisser, ce qu'on doit
+    aller chercher. Même argent, autre question.
+  */
+  { to: '/reglements', libelle: 'Règlements', icone: Search, exact: false, direction: true },
   // Les comptes de connexion : qui peut entrer, et le mot de passe à
   // redonner quand une thérapeute est bloquée devant l'écran.
   { to: '/comptes', libelle: 'Comptes', icone: KeyRound, exact: false, direction: true },

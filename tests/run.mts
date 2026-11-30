@@ -26,6 +26,7 @@ import { controlerComplements, controlerCureSansSeance } from './complements.mts
 import { controlerProfilSignature, controlerReglementSignature } from './profilSignature.mts';
 import { controlerRestitution } from './restitution.mts';
 import { controlerCaisse } from './caisse.mts';
+import { controlerLeJournalDeCaisse } from './journalDeCaisse.mts';
 import { controlerCourses } from './courses.mts';
 import { controlerFournitures } from './fournitures.mts';
 import { controlerCourrierDesCourses } from './courrierDesCourses.mts';
@@ -48,6 +49,7 @@ controlerProfilSignature();
 controlerReglementSignature();
 controlerRestitution();
 controlerCaisse();
+controlerLeJournalDeCaisse();
 controlerCourses();
 controlerFournitures();
 controlerCourrierDesCourses();

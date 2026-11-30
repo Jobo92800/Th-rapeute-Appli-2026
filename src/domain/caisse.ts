@@ -19,7 +19,7 @@
       acompte réglé en carte sur une cure financée n'a supporté aucun frais.
 */
 
-import { arrondir } from './tarification.ts';
+import { arrondir, formaterEuros } from './tarification.ts';
 
 export type MoyenDeReglement = 'cheque' | 'especes' | 'cb' | 'virement' | 'alma';
 
@@ -177,6 +177,27 @@ export function regrouperLesReglements(lignes: LigneDeReglement[]): EntreeDeCais
   }
 
   return entrees;
+}
+
+/**
+ * Ce qu'un règlement paie, dit en clair.
+ *
+ * Écrit ici et pas dans l'écran : le ticket Z et le journal des règlements
+ * montrent les mêmes entrées, et deux phrases écrites séparément finissent
+ * toujours par diverger.
+ */
+export function libelleDeLEntree(e: {
+  moyen: MoyenDeReglement | null;
+  rang: number;
+  nbEcheances: number;
+  montantCure: number;
+  echeances: number;
+}): string {
+  if (e.moyen === 'alma') {
+    return `cure de ${formaterEuros(e.montantCure, 2)} · ${e.echeances} échéance${e.echeances > 1 ? 's' : ''} · encaissée à la signature`;
+  }
+  if (e.rang === 1 && e.nbEcheances <= 1) return `cure de ${formaterEuros(e.montantCure, 2)}`;
+  return `échéance ${e.rang} sur ${e.nbEcheances} · cure de ${formaterEuros(e.montantCure, 2)}`;
 }
 
 export interface TotalParMoyen {
