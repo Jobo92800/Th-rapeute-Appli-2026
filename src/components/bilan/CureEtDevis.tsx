@@ -21,6 +21,7 @@ import BulleInclus from './BulleInclus';
 import ChoixComplements from '../cure/ChoixComplements';
 import {
   FORMULES,
+  activerMalgreTout,
   ajusterSeances,
   minimumSeances,
   LIBELLES_NIVEAU,
@@ -184,6 +185,24 @@ export default function CureEtDevis({
   */
   const [retires, setRetires] = useState<Prestation[]>([]);
   /*
+    LES SOINS ACTIVÉS MALGRÉ LA CONTRE-INDICATION (Jonathan, 30 novembre 2026).
+
+    Un soin écarté par une réponse de santé était verrouillé : aucun bouton
+    ne le remettait, et la liste des soins ajoutables l'ignorait. C'est la
+    bonne règle tant que la réponse est juste — elle ne l'est pas toujours.
+    Une case cochée de travers, un stimulateur retiré depuis, un certificat
+    que la cliente pose sur la table : la thérapeute doit pouvoir activer le
+    soin sans refaire le questionnaire.
+
+    Le geste reste un geste : il ne s'obtient que sous « Modifier », il
+    demande une confirmation qui rappelle la réponse en cause, et le soin
+    activé garde sa pastille jusqu'au devis. Ce n'est pas une ligne comme
+    les autres, et l'écran ne doit jamais le laisser croire.
+  */
+  const [forces, setForces] = useState<Prestation[]>([]);
+  /** Le soin dont on demande confirmation avant de l'activer. */
+  const [aConfirmer, setAConfirmer] = useState<Prestation | null>(null);
+  /*
     Les boîtes de compléments choisies avec la cure, code → nombre. Elles
     entrent dans le montant et tombent sur la première échéance, comme le
     guide et la tenue. Rien par défaut : c'est une vente, elle se décide au
@@ -252,7 +271,12 @@ export default function CureEtDevis({
 
   /** La cure telle qu'elle est à cet instant : formule, puis ajustements. */
   const cure: LignePrescrite[] = useMemo(() => {
-    const prescrites = appliquerFormule(base, formule);
+    /*
+      L'activation passe avant la formule : un soin remis au programme doit
+      entrer dans le calcul comme les autres — Découverte peut même le
+      retenir, et Équilibre doit le réduire.
+    */
+    const prescrites = appliquerFormule(activerMalgreTout(base, forces), formule);
     const supplementaires = ajoutes
       .filter((p) => !prescrites.some((l) => l.presta === p))
       .map((p) => ligneAjoutee(depouillement, p));
@@ -264,11 +288,19 @@ export default function CureEtDevis({
           ? { ...l, seances: ajusts[l.presta]! }
           : l,
     );
-  }, [base, formule, ajusts, ajoutes, retires, depouillement]);
+  }, [base, formule, ajusts, ajoutes, retires, forces, depouillement]);
 
   function retirer(presta: Prestation) {
+    /*
+      Un soin activé malgré sa contre-indication se retire en annulant
+      l'activation : il repart barré, comme le bilan l'avait laissé. Sans
+      ça, la croix le rangerait parmi les soins « retirés par la
+      thérapeute », avec un bouton « Remettre » qui passerait outre la santé
+      sans rien demander.
+    */
+    if (forces.includes(presta)) setForces((f) => f.filter((p) => p !== presta));
     // Un soin ajouté à la main se retire en l'oubliant ; un soin prescrit reste visible, retiré.
-    if (ajoutes.includes(presta)) setAjoutes((a) => a.filter((p) => p !== presta));
+    else if (ajoutes.includes(presta)) setAjoutes((a) => a.filter((p) => p !== presta));
     else setRetires((r) => [...r, presta]);
     setAjusts((a) => {
       const { [presta]: _, ...reste } = a;
@@ -278,6 +310,12 @@ export default function CureEtDevis({
 
   function remettre(presta: Prestation) {
     setRetires((r) => r.filter((p) => p !== presta));
+  }
+
+  /** Remettre au programme un soin que le bilan avait écarté pour la santé. */
+  function activer(presta: Prestation) {
+    setForces((f) => (f.includes(presta) ? f : [...f, presta]));
+    setAConfirmer(null);
   }
 
   const ajoutables = useMemo(
@@ -453,7 +491,10 @@ export default function CureEtDevis({
         <div className="flex justify-end">
           <button
             type="button"
-            onClick={() => setEdition((v) => !v)}
+            onClick={() => {
+              setAConfirmer(null);
+              setEdition((v) => !v);
+            }}
             aria-pressed={edition}
             className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
               edition
@@ -469,6 +510,8 @@ export default function CureEtDevis({
         {cure.map((l) => {
           const retire = l.contreIndication === 'rem';
           const surveille = l.contreIndication === 'med';
+          /* Écarté par la santé, puis activé quand même par la thérapeute. */
+          const force = l.forcee === true;
           /*
             Écarté par la formule, pas par la santé : la Découverte n'en
             garde qu'un. À distinguer d'un soin contre-indiqué — celui-là est
@@ -483,7 +526,9 @@ export default function CureEtDevis({
               className={`flex flex-wrap items-center gap-3.5 rounded-2xl border px-4 py-3.5 ${
                 retire
                   ? 'border-ardoise-200 bg-ardoise-50 opacity-60'
-                  : ecarte || retireMain
+                  : force
+                    ? 'border-rose-300 bg-rose-50/70'
+                    : ecarte || retireMain
                     ? 'border-dashed border-ardoise-200 bg-ardoise-50/50 opacity-70'
                     : surveille
                       ? 'border-amber-200 bg-amber-50/60'
@@ -502,6 +547,15 @@ export default function CureEtDevis({
                     <span className="inline-flex items-center gap-1 rounded-full bg-ardoise-200 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ardoise-600">
                       <Ban className="h-3 w-3" />
                       Retiré
+                    </span>
+                  ) : force ? (
+                    /*
+                      La cliente a l'écran sous les yeux : elle doit voir que
+                      ce soin a été remis malgré ce qu'elle a répondu, et non
+                      le découvrir sur la facture.
+                    */
+                    <span className="rounded-full bg-rose-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
+                      Activé malgré tout
                     </span>
                   ) : retireMain ? (
                     <span className="rounded-full bg-ardoise-100 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-ardoise-500">
@@ -545,7 +599,8 @@ export default function CureEtDevis({
                     expliquer : un soin écarté ou sous avis médical, et
                     seulement si le bilan sait pourquoi.
                   */}
-                  {(retire || surveille) && (depouillement.raisons[l.presta]?.length ?? 0) > 0 && (
+                  {(retire || surveille || force) &&
+                    (depouillement.raisons[l.presta]?.length ?? 0) > 0 && (
                     <button
                       type="button"
                       onClick={() =>
@@ -568,6 +623,8 @@ export default function CureEtDevis({
                 <p className="mt-0.5 text-xs text-ardoise-500">
                   {retire
                     ? 'Contre-indiqué par une réponse de santé — ce soin n’est pas facturé.'
+                    : force
+                    ? 'Écarté par une réponse de santé, activé par la thérapeute — ce soin est facturé.'
                     : retireMain
                       ? 'Sorti de la cure à la main — il ne compte plus dans le prix.'
                       : ecarte
@@ -586,7 +643,11 @@ export default function CureEtDevis({
                 {raisonOuverte === l.presta && (
                   <div
                     className={`mt-2 rounded-xl border px-3 py-2 ${
-                      retire ? 'border-ardoise-300 bg-white' : 'border-amber-300 bg-white'
+                      force
+                        ? 'border-rose-300 bg-white'
+                        : retire
+                          ? 'border-ardoise-300 bg-white'
+                          : 'border-amber-300 bg-white'
                     }`}
                   >
                     <p className="text-2xs font-semibold uppercase tracking-widest text-ardoise-400">
@@ -611,6 +672,17 @@ export default function CureEtDevis({
                   </div>
                 )}
               </div>
+
+              {retire && edition && aConfirmer !== l.presta && (
+                <button
+                  type="button"
+                  onClick={() => setAConfirmer(l.presta)}
+                  className="inline-flex shrink-0 items-center gap-1.5 rounded-full border border-rose-300 bg-white px-3 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
+                >
+                  <AlertTriangle className="h-3 w-3" />
+                  Activer quand même
+                </button>
+              )}
 
               {retireMain && edition && (
                 <button
@@ -658,13 +730,79 @@ export default function CureEtDevis({
                     <button
                       type="button"
                       onClick={() => retirer(l.presta)}
-                      aria-label="Retirer ce soin de la cure"
-                      title="Retirer ce soin de la cure"
+                      aria-label={
+                        force
+                          ? 'Annuler l’activation et remettre ce soin de côté'
+                          : 'Retirer ce soin de la cure'
+                      }
+                      title={
+                        force
+                          ? 'Annuler l’activation et remettre ce soin de côté'
+                          : 'Retirer ce soin de la cure'
+                      }
                       className="ml-1 flex h-7 w-7 items-center justify-center rounded-lg border border-ardoise-200 text-ardoise-400 hover:border-rose-300 hover:bg-rose-50 hover:text-rose-700"
                     >
                       <X className="h-3.5 w-3.5" />
                     </button>
                   )}
+                </div>
+              )}
+
+              {/*
+                LA CONFIRMATION.
+
+                Un clic ne suffit pas pour passer outre une réponse de
+                santé. On rappelle ce que la cliente a coché — mot pour
+                mot — avant de demander oui, et on dit ce que ça engage :
+                le soin revient au programme, et il est facturé.
+              */}
+              {aConfirmer === l.presta && (
+                <div className="w-full rounded-xl border border-rose-300 bg-rose-50 px-3.5 py-3">
+                  <p className="text-[13px] font-semibold text-rose-900">
+                    Activer un soin écarté pour raison de santé ?
+                  </p>
+
+                  {(depouillement.raisons[l.presta]?.length ?? 0) > 0 && (
+                    <ul className="mt-1.5 space-y-1.5">
+                      {depouillement.raisons[l.presta]!.map((r, i) => (
+                        <li key={`${r.question}-${r.reponse}-${i}`}>
+                          <span className="text-[13px] font-semibold text-rose-900">
+                            {r.reponse}
+                          </span>
+                          {r.question && (
+                            <span className="block text-[11px] leading-snug text-rose-700">
+                              {r.question}
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  <p className="mt-2 text-xs leading-snug text-rose-800">
+                    Le bilan a retiré ce soin sur cette réponse. En l’activant,
+                    vous le remettez au programme et il sera facturé. La cure
+                    gardera la mention « activé malgré tout » : vérifiez la
+                    réponse avec la cliente, ou son avis médical, avant de
+                    continuer.
+                  </p>
+
+                  <div className="mt-2.5 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => activer(l.presta)}
+                      className="rounded-full bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+                    >
+                      Oui, activer ce soin
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setAConfirmer(null)}
+                      className="rounded-full border border-ardoise-300 bg-white px-3.5 py-1.5 text-xs font-semibold text-ardoise-600 hover:bg-ardoise-50"
+                    >
+                      Annuler
+                    </button>
+                  </div>
                 </div>
               )}
             </div>
@@ -1078,6 +1216,16 @@ export default function CureEtDevis({
                 className="border-b border-dashed border-ardoise-200 py-1.5 last:border-0"
               >
                 {bareme.PRESTA?.[l.presta]?.n ?? LIBELLES_TECHNOLOGIE[TECHNO[l.presta]]} — {l.seances} séances
+                {/*
+                  Le récapitulatif est ce que la cliente relit avant de dire
+                  oui. Un soin que le bilan avait écarté ne peut pas s'y
+                  glisser comme les autres : la mention suit la ligne.
+                */}
+                {l.forcee && (
+                  <span className="ml-1 text-[11px] font-semibold text-rose-600">
+                    (activé malgré une contre-indication)
+                  </span>
+                )}
               </div>
             ))}
             {luxo && (

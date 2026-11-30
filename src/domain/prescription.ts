@@ -45,6 +45,12 @@ export interface LignePrescrite {
    * la cliente doit savoir d'où vient chaque ligne de sa cure.
    */
   ajoute?: boolean;
+  /**
+   * Vrai quand la thérapeute a activé ce soin alors qu'une réponse de santé
+   * l'écartait. La ligne redevient facturable, mais elle ne redevient pas
+   * ordinaire : l'écran doit continuer à dire d'où elle vient.
+   */
+  forcee?: boolean;
 }
 
 export interface RaisonContreIndication {
@@ -400,6 +406,40 @@ export function appliquerFormule(
     return seule ? { ...l, seances: minimumSeances(l.presta) } : l;
   });
 }
+
+/**
+ * LES SOINS ACTIVÉS MALGRÉ LA CONTRE-INDICATION (Jonathan, 30 novembre 2026).
+ *
+ * Par défaut, une réponse de santé retire un soin et rien ne l'y remet :
+ * c'est la bonne règle, et elle reste celle du bilan. Mais la réponse peut
+ * être fausse — une case cochée de travers, un stimulateur retiré depuis —
+ * ou levée par un avis médical que la cliente apporte au comptoir. La
+ * thérapeute doit pouvoir passer outre, sans ressaisir le questionnaire.
+ *
+ * Trois garde-fous tiennent dans cette fonction :
+ *
+ *   — rien ne s'active tout seul : il faut nommer la prestation ;
+ *   — la ligne garde la trace du geste (`forcee`), pour que l'écran le dise
+ *     au lieu de faire passer le soin pour une ligne ordinaire ;
+ *   — un soin sous avis médical n'est pas concerné : il n'était pas écarté.
+ */
+export function activerMalgreTout(
+  lignes: LignePrescrite[],
+  forcees: readonly Prestation[],
+): LignePrescrite[] {
+  return lignes.map((l) =>
+    l.contreIndication === 'rem' && forcees.includes(l.presta)
+      ? {
+          ...l,
+          contreIndication: null,
+          forcee: true,
+          /* Un soin que le barème laissait à zéro repart à son premier palier. */
+          seances: l.seances > 0 ? l.seances : minimumSeances(l.presta),
+        }
+      : l,
+  );
+}
+
 
 /** Ce qui reste après les contre-indications : la cure réellement faisable. */
 export function lignesRetenues(lignes: LignePrescrite[]): LignePrescrite[] {

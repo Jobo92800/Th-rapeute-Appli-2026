@@ -3,7 +3,10 @@
 
   Deux choses s'y jouent. Le nombre de séances, donc le prix. Et les
   contre-indications, donc la sécurité de la cliente : un soin retiré pour
-  raison de santé ne doit jamais réapparaître, quel que soit le chemin.
+  raison de santé ne réapparaît par aucun chemin de calcul. Une seule porte
+  l'ouvre, depuis le 30 novembre 2026 : `activerMalgreTout`, qu'il faut
+  appeler en nommant le soin, et qui marque la ligne pour que l'écran le
+  dise. Tout le reste doit continuer de la tenir fermée.
 */
 
 import { readFileSync } from 'node:fs';
@@ -18,6 +21,7 @@ import {
   minimumSeances,
   palierLePlusProche,
   prestationPrioritaire,
+  activerMalgreTout,
   ligneAjoutee,
   lignesRetenues,
   palier,
@@ -416,6 +420,83 @@ export function controlerPrescription() {
   verifie(
     'un soin contre-indiqué ne s’ajoute jamais',
     !prestationsAjoutables(interdits, cureVide).includes('ISHAPE' as never),
+  );
+
+  /*
+    LA PORTE, ET SA CLÉ (Jonathan, 30 novembre 2026).
+
+    La thérapeute doit pouvoir activer un soin écarté : la réponse peut être
+    fausse, ou levée par un avis médical apporté au comptoir. Ce qui se
+    contrôle ici, c'est que la porte ne s'ouvre que sur un nom, qu'elle ne
+    s'ouvre pas toute seule, et que la ligne activée se dénonce.
+  */
+  section('Un soin écarté peut être activé, mais seulement à la main');
+
+  const barrees = [
+    { presta: 'LUXO' as Prestation, niveau: 'fort' as const, seances: 15, contreIndication: null },
+    { presta: 'ISHAPE' as Prestation, niveau: 'fort' as const, seances: 12, contreIndication: 'rem' as const },
+    { presta: 'PRESSO' as Prestation, niveau: 'prop' as const, seances: 6, contreIndication: 'med' as const },
+  ];
+
+  egal(
+    'sans rien demander, rien ne bouge',
+    activerMalgreTout(barrees, []),
+    barrees,
+  );
+
+  const activee = activerMalgreTout(barrees, ['ISHAPE']);
+
+  egal('le soin nommé perd sa contre-indication', activee[1].contreIndication, null);
+  verifie('et il porte la marque du geste', activee[1].forcee === true);
+  egal('il garde le nombre de séances du barème', activee[1].seances, 12);
+  verifie(
+    'il entre alors dans la cure facturée',
+    lignesRetenues(activee).some((l) => l.presta === 'ISHAPE'),
+  );
+  verifie(
+    'les autres lignes ne sont pas touchées',
+    activee[0].forcee === undefined && activee[2].contreIndication === 'med',
+  );
+  verifie(
+    'un soin sous avis médical n’est pas concerné : il n’était pas écarté',
+    activerMalgreTout(barrees, ['PRESSO'])[2].forcee === undefined,
+  );
+
+  /*
+    Un soin que le barème laissait à zéro ne doit pas être activé à zéro
+    séance : il repartirait au programme sans rien y faire, et la ligne
+    afficherait « 0 séances » à la cliente.
+  */
+  const aZero = [
+    { presta: 'PRESSO' as Prestation, niveau: 'prop' as const, seances: 0, contreIndication: 'rem' as const },
+  ];
+  egal(
+    'activé depuis zéro, il repart à son premier palier',
+    activerMalgreTout(aZero, ['PRESSO'])[0].seances,
+    minimumSeances('PRESSO'),
+  );
+
+  /*
+    La porte reste fermée partout ailleurs : la liste des soins ajoutables
+    ignore toujours un soin contre-indiqué, et Découverte ne le choisit
+    jamais comme vitrine tant qu'il n'a pas été activé.
+  */
+  verifie(
+    'activer un soin ne déverrouille pas la liste des ajoutables',
+    !prestationsAjoutables(interdits, cureVide).includes('ISHAPE' as never),
+  );
+  verifie(
+    'une fois activé, Découverte peut le retenir comme les autres',
+    prestationPrioritaire(activerMalgreTout(
+      [{ presta: 'ISHAPE' as Prestation, niveau: 'oblig' as const, seances: 12, contreIndication: 'rem' as const }],
+      ['ISHAPE'],
+    ))?.presta === 'ISHAPE',
+  );
+  verifie(
+    'tant qu’il ne l’est pas, elle ne le retient pas',
+    prestationPrioritaire([
+      { presta: 'ISHAPE' as Prestation, niveau: 'oblig' as const, seances: 12, contreIndication: 'rem' as const },
+    ]) === null,
   );
 
   /* Un avis médical n'interdit pas : il accompagne. */
