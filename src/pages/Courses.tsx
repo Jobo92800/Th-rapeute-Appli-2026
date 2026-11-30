@@ -21,6 +21,7 @@ import { texteErreur } from '../lib/erreurs';
 import {
   ajouter,
   cocher,
+  coursesAFaire,
   lireLaListe,
   marquerCommandee,
   marquerLesCoursesFaites,
@@ -29,6 +30,7 @@ import {
   valider,
 } from '../services/courses';
 import {
+  depuisQuand,
   estHabituelle,
   lundiDeLaSemaine,
   rangerParCategorie,
@@ -53,6 +55,19 @@ export default function Courses() {
 
   const centreId = tousCentres ? centreChoisi : (centre?.id ?? null);
   const semaine = lundiDeLaSemaine(new Date());
+
+  /*
+    Ce qui attend la direction, centre par centre. Interrogée même quand
+    aucun centre n'est choisi : c'est justement l'écran du choix qui en a
+    besoin. Rafraîchie à la minute, comme la pastille du menu.
+  */
+  const { data: enAttente } = useQuery({
+    queryKey: ['courses-a-faire'],
+    queryFn: coursesAFaire,
+    enabled: role === 'direction',
+    refetchInterval: 60_000,
+  });
+  const attenteParCentre = new Map((enAttente ?? []).map((c) => [c.centre_id, c]));
 
   const { data, isLoading } = useQuery({
     queryKey: ['liste-de-courses', centreId, semaine],
@@ -125,17 +140,41 @@ export default function Courses() {
           Une liste par centre. Choisissez celui dont vous voulez voir la liste.
         </p>
         <div className="mt-4 flex flex-wrap gap-2">
-          {centresAccessibles.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => setCentreChoisi(c.id)}
-              className="bouton-discret"
-            >
-              {c.nom}
-            </button>
-          ))}
+          {centresAccessibles.map((c) => {
+            const attente = attenteParCentre.get(c.id);
+            return (
+              <button
+                key={c.id}
+                type="button"
+                onClick={() => setCentreChoisi(c.id)}
+                className={
+                  attente
+                    ? 'bouton-discret !border-rose-300 !bg-rose-50 !text-rose-900'
+                    : 'bouton-discret'
+                }
+              >
+                {c.nom}
+                {attente && (
+                  <>
+                    <span className="rounded-full bg-rose-600 px-1.5 py-0.5 text-2xs font-bold text-white">
+                      {attente.produits}
+                    </span>
+                    {attente.derniere_demande && (
+                      <span className="text-2xs font-normal text-rose-700">
+                        {depuisQuand(attente.derniere_demande)}
+                      </span>
+                    )}
+                  </>
+                )}
+              </button>
+            );
+          })}
         </div>
+        {(enAttente?.length ?? 0) === 0 && (
+          <p className="mt-3 text-2xs text-ardoise-400">
+            Aucun centre n'attend de courses cette semaine.
+          </p>
+        )}
       </div>
     );
   }

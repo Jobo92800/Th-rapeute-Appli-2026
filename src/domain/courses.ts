@@ -91,3 +91,26 @@ export function estHabituelle(f: Fourniture): boolean {
 export function parHabitude(a: Fourniture, b: Fourniture): number {
   return b.habitude - a.habitude;
 }
+
+/**
+ * Depuis combien de temps, en trois mots pour tenir dans une pastille.
+ *
+ * « Des nouvelles courses » n'est pas « des courses » : trois produits
+ * posés il y a une heure n'appellent pas la même réaction que trois
+ * produits qui traînent depuis mardi. Une liste appartient à sa semaine,
+ * donc l'écart ne dépasse jamais six jours.
+ */
+export function depuisQuand(quand: string, maintenant: Date = new Date()): string {
+  const minutes = Math.floor((maintenant.getTime() - new Date(quand).getTime()) / 60_000);
+
+  /* Une horloge de travers peut donner un écart négatif : on ne va pas
+     annoncer une course demandée dans le futur. */
+  if (minutes < 2) return "à l'instant";
+  if (minutes < 60) return `il y a ${minutes} min`;
+
+  const heures = Math.floor(minutes / 60);
+  if (heures < 24) return `il y a ${heures} h`;
+
+  const jours = Math.floor(heures / 24);
+  return jours === 1 ? 'hier' : `il y a ${jours} jours`;
+}

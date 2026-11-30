@@ -106,6 +106,8 @@ export interface CentreAvecDesCourses {
   centre_id: string;
   nom: string;
   produits: number;
+  /** Quand la dernière course a été demandée. Null si la liste est vide. */
+  derniere_demande: string | null;
 }
 
 /**

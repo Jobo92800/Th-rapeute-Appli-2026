@@ -9,6 +9,7 @@
 import { section, verifie, egal } from './harnais.mts';
 import {
   cochees,
+  depuisQuand,
   estHabituelle,
   listeModifiable,
   lundiDeLaSemaine,
@@ -76,4 +77,21 @@ export function controlerCourses() {
     const tri = [f({ id: 'a', habitude: 1 }), f({ id: 'b', habitude: 9 })].sort(parHabitude);
     egal('les plus demandées remontent', tri.map((x) => x.id), ['b', 'a']);
   }
+
+  section('Courses — depuis quand une course attend');
+
+  const t0 = new Date('2026-11-30T12:00:00Z');
+  const ilYa = (minutes: number) => new Date(t0.getTime() - minutes * 60_000).toISOString();
+
+  egal('à la seconde', depuisQuand(ilYa(0), t0), "à l'instant");
+  egal('une minute ne vaut pas encore la peine', depuisQuand(ilYa(1), t0), "à l'instant");
+  egal('deux minutes se disent', depuisQuand(ilYa(2), t0), 'il y a 2 min');
+  egal('cinquante-neuf minutes restent des minutes', depuisQuand(ilYa(59), t0), 'il y a 59 min');
+  egal('une heure passe aux heures', depuisQuand(ilYa(60), t0), 'il y a 1 h');
+  egal('vingt-trois heures restent des heures', depuisQuand(ilYa(23 * 60), t0), 'il y a 23 h');
+  egal('vingt-quatre heures, c\'est hier', depuisQuand(ilYa(24 * 60), t0), 'hier');
+  egal('deux jours se comptent en jours', depuisQuand(ilYa(48 * 60), t0), 'il y a 2 jours');
+  egal('six jours, le bout d\'une semaine', depuisQuand(ilYa(6 * 24 * 60), t0), 'il y a 6 jours');
+  /* Une horloge de travers ne doit pas annoncer une course de demain. */
+  egal('un écart négatif ne dit pas le futur', depuisQuand(ilYa(-30), t0), "à l'instant");
 }
