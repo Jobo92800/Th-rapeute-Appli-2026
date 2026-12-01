@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FileUp,
+  Pencil,
   Link2,
   Loader2,
   Plus,
@@ -399,6 +400,27 @@ function LigneDeGestion({
 }) {
   const champFichier = useRef<HTMLInputElement>(null);
   const [aSupprimer, setASupprimer] = useState(false);
+  const [enEdition, setEnEdition] = useState(false);
+  const [titre, setTitre] = useState(d.titre);
+  const [description, setDescription] = useState(d.description ?? '');
+  const [sousRubrique, setSousRubrique] = useState(d.sous_rubrique ?? '');
+  const [rang, setRang] = useState(d.rang);
+
+  const enregistrer = useMutation({
+    mutationFn: () =>
+      modifierUnDocument(d.id, {
+        titre: titre.trim(),
+        description: description.trim() || null,
+        sous_rubrique: sousRubrique.trim() || null,
+        rang,
+      }),
+    onSuccess: () => {
+      setEnEdition(false);
+      toast.success('Fiche corrigée.');
+      onChange();
+    },
+    onError: (e) => toast.error(texteErreur(e)),
+  });
 
   const remplacer = useMutation({
     mutationFn: (f: File) => remplacerLeFichier(d, f),
@@ -495,6 +517,15 @@ function LigneDeGestion({
           )}
 
           <button
+            onClick={() => setEnEdition((v) => !v)}
+            title="Corriger le titre, la description, le rang"
+            className="flex items-center gap-1 rounded-lg border border-ardoise-300 px-2 py-1 text-2xs font-semibold text-ardoise-700 hover:border-marine-400 hover:text-marine-700"
+          >
+            <Pencil className="h-3 w-3" />
+            Modifier
+          </button>
+
+          <button
             onClick={() => onArchiver(!d.archive)}
             className="rounded-lg border border-ardoise-300 px-2 py-1 text-2xs font-semibold text-ardoise-700 hover:border-marine-400"
           >
@@ -510,6 +541,58 @@ function LigneDeGestion({
           </button>
         </div>
       </div>
+
+      {enEdition && (
+        <div className="mt-3 grid gap-2 rounded-xl border border-marine-300 bg-marine-50 p-3 sm:grid-cols-2">
+          <Champ label="Titre">
+            <input value={titre} onChange={(e) => setTitre(e.target.value)} className={styleChamp} />
+          </Champ>
+          <Champ label="Description">
+            <input
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Une phrase qui dit à quoi ça sert."
+              className={styleChamp}
+            />
+          </Champ>
+          <Champ label="Appareil ou sous-titre">
+            <input
+              value={sousRubrique}
+              onChange={(e) => setSousRubrique(e.target.value)}
+              className={styleChamp}
+            />
+          </Champ>
+          <Champ label="Rang dans la rubrique">
+            <input
+              type="number"
+              value={rang}
+              onChange={(e) => setRang(Number(e.target.value))}
+              className={styleChamp}
+            />
+          </Champ>
+          <div className="flex gap-2 sm:col-span-2">
+            <button
+              onClick={() => enregistrer.mutate()}
+              disabled={titre.trim().length < 2 || enregistrer.isPending}
+              className="rounded-xl bg-marine-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-marine-700 disabled:opacity-50"
+            >
+              {enregistrer.isPending ? 'Enregistrement…' : 'Enregistrer'}
+            </button>
+            <button
+              onClick={() => {
+                setTitre(d.titre);
+                setDescription(d.description ?? '');
+                setSousRubrique(d.sous_rubrique ?? '');
+                setRang(d.rang);
+                setEnEdition(false);
+              }}
+              className="rounded-xl border border-ardoise-300 bg-white px-4 py-1.5 text-xs font-semibold text-ardoise-700"
+            >
+              Annuler
+            </button>
+          </div>
+        </div>
+      )}
 
       {aSupprimer && (
         <div className="mt-3 rounded-xl border border-rose-300 bg-rose-50 p-3">
