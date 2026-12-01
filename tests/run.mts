@@ -28,6 +28,7 @@ import { controlerRestitution } from './restitution.mts';
 import { controlerCaisse } from './caisse.mts';
 import { controlerLeJournalDeCaisse } from './journalDeCaisse.mts';
 import { controlerCourses } from './courses.mts';
+import { controlerDocuments } from './documents.mts';
 import { controlerFournitures } from './fournitures.mts';
 import { controlerCourrierDesCourses } from './courrierDesCourses.mts';
 
@@ -51,6 +52,7 @@ controlerRestitution();
 controlerCaisse();
 controlerLeJournalDeCaisse();
 controlerCourses();
+controlerDocuments();
 controlerFournitures();
 controlerCourrierDesCourses();
 

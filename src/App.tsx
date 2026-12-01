@@ -12,6 +12,8 @@ import Messages from './pages/Messages';
 import TableauDeBord from './pages/TableauDeBord';
 import TicketZ from './pages/TicketZ';
 import RechercheDesReglements from './pages/RechercheDesReglements';
+import Bibliotheque from './pages/Bibliotheque';
+import GererLaBibliotheque from './pages/GererLaBibliotheque';
 import Courses from './pages/Courses';
 import CatalogueDeFournitures from './pages/CatalogueDeFournitures';
 import Comptes from './pages/Comptes';
@@ -79,6 +81,8 @@ where lower(u.email) = lower(t.email)
         <Route path="/tableau-de-bord" element={<TableauDeBord />} />
         <Route path="/tickets-z" element={<TicketZ />} />
         <Route path="/reglements" element={<RechercheDesReglements />} />
+        <Route path="/bibliotheque" element={<Bibliotheque />} />
+        <Route path="/bibliotheque/gerer" element={<GererLaBibliotheque />} />
         <Route path="/courses" element={<Courses />} />
         <Route path="/courses/catalogue" element={<CatalogueDeFournitures />} />
         <Route path="/comptes" element={<Comptes />} />

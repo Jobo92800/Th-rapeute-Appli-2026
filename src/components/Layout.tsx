@@ -64,6 +64,7 @@ const LIENS = [
   */
   { to: '/courses', libelle: 'Courses', icone: ShoppingCart, exact: false, direction: false },
   { to: '/messages', libelle: 'Messages', icone: MessageSquare, exact: false, direction: false },
+  { to: '/bibliotheque', libelle: 'Bibliothèque', icone: BookOpen, exact: false, direction: false },
   // Les chiffres ne concernent pas les thérapeutes : le lien ne leur est
   // même pas montré, et la base refuserait de répondre.
   { to: '/tableau-de-bord', libelle: 'Tableau de bord', icone: BarChart3, exact: false, direction: true },
