@@ -376,7 +376,7 @@ function Ligne({
           )}
           {poids && <span>{poids}</span>}
           <span className="hidden sm:inline">
-            mis à jour le {format(new Date(d.mis_a_jour_le), 'd MMMM yyyy', { locale: fr })}
+            mis à jour le {format(new Date(d.mis_a_jour_le), 'do MMMM yyyy', { locale: fr })}
           </span>
         </p>
       </div>
