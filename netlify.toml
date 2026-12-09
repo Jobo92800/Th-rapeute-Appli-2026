@@ -16,3 +16,12 @@
     X-Frame-Options = "DENY"
     X-Content-Type-Options = "nosniff"
     Referrer-Policy = "strict-origin-when-cross-origin"
+
+# Netlify ne connaît pas l'extension « .webmanifest » et le servait en
+# « application/octet-stream ». Avec l'en-tête « nosniff » posé juste au-dessus,
+# un navigateur a le droit de refuser un fichier dont le type annoncé ne
+# correspond pas — et sans manifeste, l'appli ne s'installe plus.
+[[headers]]
+  for = "/manifest.webmanifest"
+  [headers.values]
+    Content-Type = "application/manifest+json; charset=utf-8"
