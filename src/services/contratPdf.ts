@@ -271,7 +271,7 @@ export async function generateSignedContractPdf(
   /*
     Le bilan réglé en ligne reste affiché, Alma comprise : le montant total
     le contient, alors qu'Alma ne le financera pas. Sans cette ligne, la
-    cliente lirait un total dont 129 € ne seraient prélevés nulle part.
+    cliente lirait un total dont le bilan ne serait prélevé nulle part.
   */
   const hauteurBloc = data.almaSansEcheancier
     ? hauteurMontantSeul + (data.bilanRegle ? LINE_H : 0)

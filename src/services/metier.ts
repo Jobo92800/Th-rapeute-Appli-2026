@@ -51,7 +51,7 @@ export async function lireGrilleTarifaire(): Promise<GrilleTarifaire> {
     seance: vus.get('seance') ?? 59,
     guide: vus.get('guide') ?? 29,
     tenue: vus.get('tenue') ?? 60,
-    bilan: vus.get('bilan') ?? 87,
+    bilan: vus.get('bilan') ?? 29,
     dome: vus.get('dome') ?? 49,
     advance_lift: vus.get('advance_lift') ?? 85,
     radiofrequence: vus.get('radiofrequence') ?? 79,
@@ -462,7 +462,7 @@ export async function situationsDuCentre(centreId: string | null): Promise<Situa
  *
  * Un bilan facturé n'a pas d'échéancier : la vue des règlements ne le voit
  * pas, et la liste affichait « — » pour une cliente qui a pourtant payé
- * 129 €. Jonathan veut le lire d'un coup d'œil (15 septembre 2026). On
+ * son bilan. Jonathan veut le lire d'un coup d'œil (15 septembre 2026). On
  * rend les identifiants des clientes ayant au moins un bilan facturé ;
  * c'est l'écran qui décide de ne l'afficher que si aucune cure ne prend
  * le dessus.

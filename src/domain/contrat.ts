@@ -96,8 +96,8 @@ export interface ContractData {
    * Le bilan réglé en ligne avant la venue, s'il y en a eu un.
    *
    * Il figure au contrat parce que sans lui les comptes ne tombent pas :
-   * le montant total inclut ces 129 €, mais les échéances à venir ne les
-   * réclament plus. Une cliente qui additionne ses chèques doit retrouver
+   * le montant total inclut le bilan, mais les échéances à venir ne le
+   * réclame plus. Une cliente qui additionne ses chèques doit retrouver
    * le total, sinon le document est faux à ses yeux — et il le serait.
    */
   bilanRegle: ContractInstallment | null;

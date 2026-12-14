@@ -36,7 +36,7 @@ import { BoutonMesReponses, CarteMesReponses, ListeDesReponses } from './MesRepo
   Ce qui reste identique : chèques au centre de 1 à 4 fois, chaque chèque
   couvrant un nombre entier de séances — « des multiples de 85 € » —, ou
   Alma par carte avec ses frais. L'acompte vaut toujours une séance, 85 € :
-  il n'y a pas de bilan à 129 €, la cliente règle directement sa première
+  il n'y a pas de bilan à régler ici, la cliente règle directement sa première
   séance ou verse cet acompte.
 */
 
@@ -318,7 +318,7 @@ export default function DevisAntiAge({
         </p>
 
         {/*
-          L'acompte : une séance, toujours. Pas de bilan à 129 € ici — la
+          L'acompte : une séance, toujours. Pas de bilan à régler ici — la
           cliente qui ne peut pas tout régler aujourd'hui laisse le prix
           d'une séance, et le reste suit sur les chèques.
         */}

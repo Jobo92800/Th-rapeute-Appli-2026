@@ -378,8 +378,8 @@ export interface Echeance {
  * une heure et demie réservée, donc trois séances dues.
  *
  * Il ne s'ajoute pas à la cure, il en fait partie : c'est son premier
- * règlement. Le bilan reste offert puisqu'elle démarre — les 129 € ne
- * servent qu'à mesurer ce que le centre perdrait si elle ne revenait pas.
+ * règlement. Le bilan reste offert puisqu'elle démarre — son prix ne sert
+ * qu'à mesurer ce que le centre perdrait si elle ne revenait pas.
  */
 export function montantAcompte(args: {
   prixBilan: number;
@@ -636,7 +636,7 @@ export function construireEcheancierCure(args: {
     finance pas non plus — les frais se calculent donc sur le reste.
 
     Le montant de la cure, lui, ne bouge pas : elle vaut ce qu'elle vaut, et
-    ces 129 € en font partie. C'est le partage entre ce qui est encaissé et
+    le bilan en fait partie. C'est le partage entre ce qui est encaissé et
     ce qui reste dû qui change, pas le prix.
   */
   const dejaRegle = arrondir(Math.max(0, Math.min(args.bilanDejaRegle ?? 0, base)));
@@ -658,8 +658,10 @@ export function construireEcheancierCure(args: {
       se retire ENSUITE, sur la première échéance, et déborde sur les
       suivantes s'il la dépasse.
 
-      L'ordre compte, et c'est tout l'objet de ce bloc. Retirer d'abord puis
-      répartir le reste étalait les 129 € du bilan sur les quatre chèques et
+      L'ordre compte, et c'est tout l'objet de ce bloc. L'exemple qui suit
+      date du bilan à 129 € ; les chiffres ont changé, la règle non.
+      Retirer d'abord puis répartir le reste étalait les 129 € du bilan
+      sur les quatre chèques et
       les rendait tous faux : 460,98 puis 403,34 trois fois. Aucune
       thérapeute n'écrit un chèque de 403,34 € devant une cliente. En
       retirant après, les échéances suivantes gardent leur montant rond et

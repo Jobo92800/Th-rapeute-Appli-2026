@@ -294,7 +294,7 @@ function Annoncer({ onEnvoye }: { onEnvoye: () => void }) {
             id="a-sujet"
             value={sujet}
             onChange={(e) => setSujet(e.target.value)}
-            placeholder="Le bilan seul passe à 129 € lundi"
+            placeholder="Le bilan seul passe à 29 € lundi"
             className="champ"
           />
         </div>

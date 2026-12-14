@@ -555,8 +555,8 @@ function CelluleReglement({
       c'est celles-là qu'on rappelle.
 
       Les deux pastilles ne se confondent pas, et c'est pour ça qu'elles ne
-      sont pas de la même couleur : l'ambre dit qu'il y a eu un règlement de
-      129 € sans suite, l'aqua qu'on a offert le bilan et qu'il n'y a rien à
+      sont pas de la même couleur : l'ambre dit qu'il y a eu un règlement
+      sans suite, l'aqua qu'on a offert le bilan et qu'il n'y a rien à
       encaisser. Devant une cliente au téléphone, ce n'est pas la même
       conversation.
     */

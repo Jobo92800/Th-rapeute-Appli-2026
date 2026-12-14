@@ -277,7 +277,7 @@ export interface Echeance {
   id: string;
   programme_id: string;
   /**
-   * `bilan` : les 129 € réglés en ligne à la prise de rendez-vous. Déjà
+   * `bilan` : le bilan réglé en ligne à la prise de rendez-vous. Déjà
    * encaissés, jamais réclamés — à ne pas confondre avec l'acompte, qui
    * répartit la cure sans rien avoir encaissé d'avance.
    */
