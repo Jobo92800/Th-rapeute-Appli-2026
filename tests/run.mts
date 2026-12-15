@@ -30,6 +30,7 @@ import { controlerLeJournalDeCaisse } from './journalDeCaisse.mts';
 import { controlerCourses } from './courses.mts';
 import { controlerDocuments } from './documents.mts';
 import { controlerFournitures } from './fournitures.mts';
+import { controlerLesPacks } from './packs.mts';
 import { controlerCourrierDesCourses } from './courrierDesCourses.mts';
 
 console.log('\n  MAbeautyplus V2 — contrôle des règles métier');
@@ -55,5 +56,6 @@ controlerCourses();
 controlerDocuments();
 controlerFournitures();
 controlerCourrierDesCourses();
+controlerLesPacks();
 
 process.exit(bilan());

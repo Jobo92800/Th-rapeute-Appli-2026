@@ -244,8 +244,16 @@ export interface NouveauProgramme {
     note?: string;
   }>;
   complementRecommande: string | null;
-  /** Séances gagnées par parrainage, posées sur une technologie. Jamais facturées. */
-  offertes?: { technologie: Technologie; seances: number } | null;
+  /**
+   * Les séances offertes, soin par soin. Jamais facturées.
+   *
+   * Elles viennent de deux endroits qui ne tombent pas forcément sur le même
+   * soin : le parrainage, que la thérapeute pose où elle veut, et les packs,
+   * qui offrent sur le soin vendu. Un seul couple ne suffisait donc plus —
+   * une cliente qui pose son parrainage sur la pressodynamie en prenant un
+   * pack de luxothérapie aurait perdu l'un des deux.
+   */
+  offertes?: Array<{ technologie: Technologie; seances: number }> | null;
   /**
    * Les boîtes de compléments choisies avec la cure, comptées dans son
    * montant. Elles deviennent des ventes ordinaires, marquées « comprises
@@ -319,14 +327,17 @@ export async function creerProgramme(n: NouveauProgramme): Promise<Programme> {
     Une technologie qui ne porte que des séances offertes doit exister quand
     même : sans sa ligne, les séances gagnées n'auraient nulle part où aller.
   */
-  const offertes = n.offertes ?? null;
+  const offertes = new Map<string, number>();
+  for (const o of n.offertes ?? []) {
+    if (o.seances > 0) offertes.set(o.technologie, (offertes.get(o.technologie) ?? 0) + o.seances);
+  }
   const lignes = n.lignes
-    .filter((l) => l.seances > 0 || (offertes?.technologie === l.technologie && offertes.seances > 0))
+    .filter((l) => l.seances > 0 || (offertes.get(l.technologie) ?? 0) > 0)
     .map((l) => ({
       programme_id: programme.id,
       technologie: l.technologie,
       seances_prevues: l.seances,
-      seances_offertes: offertes?.technologie === l.technologie ? offertes.seances : 0,
+      seances_offertes: offertes.get(l.technologie) ?? 0,
       prix_unitaire: l.prixUnitaire,
     }));
 

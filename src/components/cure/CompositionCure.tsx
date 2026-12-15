@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Check, Gift, Minus, Plus } from 'lucide-react';
+import { Check, Gift, Minus, Package, Plus } from 'lucide-react';
 import ChoixComplements from './ChoixComplements';
+import { PACKS, libelleDuPack, prixDuPack, type Pack } from '../../domain/packs';
 import {
   complementsChoisis,
   nombreDeBoites,
@@ -42,8 +43,14 @@ export interface Prescription {
   tenue: boolean;
   /** Le guide est facturé. Décoché si la cliente l'a déjà. */
   guide: boolean;
-  /** Séances gagnées par parrainage, posées sur une technologie. Jamais facturées. */
-  offertes: { technologie: Technologie; seances: number } | null;
+  /**
+   * Les séances offertes, soin par soin. Jamais facturées.
+   *
+   * Deux sources, qui ne tombent pas forcément sur le même soin : le
+   * parrainage, posé où la thérapeute veut, et le pack, offert sur le soin
+   * vendu. D'où une liste plutôt qu'un couple.
+   */
+  offertes: Array<{ technologie: Technologie; seances: number }>;
   /** Les boîtes de compléments choisies avec la cure, comptées dans le montant. */
   complements: ComplementChoisi[];
   /**
@@ -68,6 +75,12 @@ interface Props {
   catalogue?: EtatStock[];
   /** Séances de départ. 16 séances de luxothérapie par défaut. */
   seancesInitiales?: Partial<Record<Technologie, number>>;
+  /**
+   * Proposer les packs. Réservé au formulaire de cure sans bilan : un pack
+   * s'adresse à une cliente déjà suivie au centre, jamais à celle qui sort
+   * de son bilan (Jonathan, 15 décembre 2026).
+   */
+  packsProposables?: boolean;
   /**
    * Laisse décocher le guide et la tenue. À activer pour les cures
    * suivantes : la cliente les a déjà, on ne les lui revend pas.
@@ -117,6 +130,7 @@ export default function CompositionCure({
   complement,
   catalogue = [],
   seancesInitiales,
+  packsProposables = false,
   optionsModifiables = false,
   seancesOffertes = 0,
   centreId,
@@ -168,6 +182,19 @@ export default function CompositionCure({
   // luxothérapie, et la thérapeute déplace ou réduit si besoin.
   const [offertes, setOffertes] = useState(seancesOffertes);
   const [technoOfferte, setTechnoOfferte] = useState<Technologie>('luxo');
+
+  /*
+    LE PACK RETENU, et le soin sur lequel il tombe.
+
+    On ne garde que la décision — quel pack, quel soin —, jamais le nombre
+    de séances qui en découle : il vit déjà dans la composition. Le pack
+    « tient » tant que la composition lui ressemble encore ; dès que la
+    thérapeute bouge les séances à la main, elle est sortie du pack et les
+    séances offertes s'en vont avec lui. C'est annoncé sous les boutons,
+    pour que ça ne se découvre pas après coup.
+  */
+  const [packChoisi, setPackChoisi] = useState<Pack | null>(null);
+  const [soinDuPack, setSoinDuPack] = useState<Technologie>('luxo');
 
   /*
     La radiofréquence a deux formats et deux prix : visage et cou en trente
@@ -238,6 +265,23 @@ export default function CompositionCure({
   );
 
   const offertesPosees = Math.min(offertes, seancesOffertes);
+
+  /*
+    Le pack ne vaut que tant que la composition lui ressemble. Rien n'est
+    stocké : on relit la composition, et elle seule dit la vérité.
+  */
+  const packActif =
+    packChoisi && seances[soinDuPack] === packChoisi.payantes ? packChoisi : null;
+  const offertesDuPack = packActif?.offertes ?? 0;
+
+  const toutesLesOffertes = useMemo(() => {
+    const liste: Array<{ technologie: Technologie; seances: number }> = [];
+    if (offertesDuPack > 0) liste.push({ technologie: soinDuPack, seances: offertesDuPack });
+    if (offertesPosees > 0) liste.push({ technologie: technoOfferte, seances: offertesPosees });
+    return liste;
+  }, [offertesDuPack, soinDuPack, offertesPosees, technoOfferte]);
+
+  const totalOffertes = offertesDuPack + offertesPosees;
 
   /*
     L'ACOMPTE, POUR CELLE QUI DIT OUI SANS POUVOIR TOUT RÉGLER AUJOURD'HUI.
@@ -316,8 +360,7 @@ export default function CompositionCure({
         electro,
         tenue,
         guide: guideRetenu,
-        offertes:
-          offertesPosees > 0 ? { technologie: technoOfferte, seances: offertesPosees } : null,
+        offertes: toutesLesOffertes,
         complements,
         prixBilan: detail.montantBilan,
         montantTotal: detail.total,
@@ -329,7 +372,7 @@ export default function CompositionCure({
     );
     // onChange est recréée à chaque rendu du parent : on ne l'observe pas.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [lignes, electro, tenue, guideRetenu, detail, echeancier, offertesPosees, technoOfferte, complements]);
+  }, [lignes, electro, tenue, guideRetenu, detail, echeancier, toutesLesOffertes, complements]);
 
   /* Chez Alma, l'acompte n'a pas de sens : on le referme en changeant de méthode. */
   function changerDeMethode(m: 'centre' | 'alma') {
@@ -341,12 +384,114 @@ export default function CompositionCure({
     }
   }
 
+  /*
+    Un clic pose le pack sur le soin choisi ; un deuxième clic sur le même
+    pack le retire, et remet ce soin à zéro. On ne touche qu'à ce soin : une
+    cure peut porter un pack ET autre chose à côté.
+  */
+  function appliquerLePack(p: Pack) {
+    if (packActif?.id === p.id) {
+      setPackChoisi(null);
+      setSeances((s) => ({ ...s, [soinDuPack]: 0 }));
+      return;
+    }
+    setPackChoisi(p);
+    setSeances((s) => ({ ...s, [soinDuPack]: p.payantes }));
+  }
+
+  /* Changer de soin déplace le pack : il ne se dédouble pas. */
+  function changerLeSoinDuPack(t: Technologie) {
+    if (packActif) {
+      setSeances((s) => ({ ...s, [soinDuPack]: 0, [t]: packActif.payantes }));
+    }
+    setSoinDuPack(t);
+  }
+
   function ajuster(t: Technologie, delta: number) {
     setSeances((s) => ({ ...s, [t]: ajusterSeancesDuSoin(t, s[t], delta) }));
   }
 
   return (
     <div className="space-y-5">
+      {/*
+        LES PACKS, ET SEULEMENT ICI.
+
+        Ils ne se vendent qu'en cure suivante : une cliente qui sort de son
+        bilan repart sur un accompagnement, pas sur six séances. Le bouton
+        remplit la composition en dessous, il ne la remplace pas — ce qui est
+        vendu reste lisible soin par soin, et le montant se calcule comme
+        toujours : seules les séances réglées comptent.
+      */}
+      {packsProposables && (
+        <section className="carte p-5">
+          <div className="flex items-start gap-3">
+            <Package className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
+            <div className="min-w-0 flex-1">
+              <h2 className="text-sm font-semibold text-ardoise-900">Un pack</h2>
+              <p className="mt-0.5 text-xs text-ardoise-500">
+                Pour une cliente qui revient. Les séances offertes s'ajoutent au programme sans
+                rien changer au montant.
+              </p>
+
+              <div className="mt-3 max-w-xs">
+                <label className="etiquette" htmlFor="pack-soin">
+                  Sur quel soin
+                </label>
+                <select
+                  id="pack-soin"
+                  className="champ"
+                  value={soinDuPack}
+                  onChange={(e) => changerLeSoinDuPack(e.target.value as Technologie)}
+                >
+                  {TECHNOS_PRINCIPALES.map((t) => (
+                    <option key={t} value={t}>
+                      {LIBELLES_TECHNOLOGIE[t]}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="mt-3 grid gap-2 sm:grid-cols-3">
+                {PACKS.map((unPack) => {
+                  const retenu = packActif?.id === unPack.id;
+                  return (
+                    <button
+                      key={unPack.id}
+                      type="button"
+                      onClick={() => appliquerLePack(unPack)}
+                      aria-pressed={retenu}
+                      className={`rounded-xl border px-3.5 py-2.5 text-left transition-colors ${
+                        retenu
+                          ? 'border-rose-400 bg-rose-50'
+                          : 'border-ardoise-200 bg-white hover:border-rose-200'
+                      }`}
+                    >
+                      <span className="block text-sm font-semibold text-ardoise-900">
+                        {unPack.nom}
+                      </span>
+                      <span className="block text-xs text-ardoise-500">
+                        {libelleDuPack(unPack)}
+                      </span>
+                      <span className="chiffres mt-1 block text-sm font-semibold text-rose-600">
+                        {formaterEuros(prixDuPack(unPack, grille.seance))}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <p className="mt-2 text-xs text-ardoise-500">
+                {packActif
+                  ? `${packActif.payantes} séances réglées et ${packActif.offertes} offerte${
+                      packActif.offertes > 1 ? 's' : ''
+                    } de ${LIBELLES_TECHNOLOGIE[soinDuPack].toLowerCase()}. Changer ce nombre à la main sort du pack.`
+                  : 'Sans pack, la cure se compose séance par séance ci-dessous.'}
+              </p>
+            </div>
+          </div>
+        </section>
+      )}
+
       <section className="carte">
         <div className="border-b border-ardoise-100 px-5 py-3.5">
           <h2 className="text-sm font-semibold text-ardoise-900">Composition de la cure</h2>
@@ -563,13 +708,13 @@ export default function CompositionCure({
           </p>
           <p className="chiffres mt-2 text-5xl font-bold">{formaterEuros(detail.total)}</p>
           <p className="mt-2 text-sm text-marine-200">
-            {detail.totalSeances + offertesPosees === 0 && detail.montantComplements > 0
+            {detail.totalSeances + totalOffertes === 0 && detail.montantComplements > 0
               ? 'Compléments seulement, aucune séance'
-              : `${detail.totalSeances + offertesPosees} séance${
-                  detail.totalSeances + offertesPosees > 1 ? 's' : ''
+              : `${detail.totalSeances + totalOffertes} séance${
+                  detail.totalSeances + totalOffertes > 1 ? 's' : ''
                 } au programme`}
-            {offertesPosees > 0 && (
-              <span className="text-marine-300"> — dont {offertesPosees} offertes</span>
+            {totalOffertes > 0 && (
+              <span className="text-marine-300"> — dont {totalOffertes} offertes</span>
             )}
           </p>
 

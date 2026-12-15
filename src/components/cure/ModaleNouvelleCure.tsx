@@ -142,6 +142,8 @@ export default function ModaleNouvelleCure({
               catalogue={rayon}
               seancesOffertes={solde.disponibles}
               optionsModifiables
+              /* Les packs ne se vendent qu'ici : à une cliente déjà suivie. */
+              packsProposables
               /* Le centre décide des soins anti-âge proposés. */
               centreId={centreId}
               onChange={(p, n) => {
