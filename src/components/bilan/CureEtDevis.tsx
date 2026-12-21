@@ -267,7 +267,22 @@ export default function CureEtDevis({
     return c ? { fond: c[1], encre: c[2] } : { fond: '#E6EFEF', encre: '#41595A' };
   };
 
-  const base = useMemo(() => prescrire(bareme, depouillement), [bareme, depouillement]);
+  /*
+    Les tarifs entrent dans la prescription pour une seule raison : le
+    plafond de 3 200 €. Une cure qui le dépasse s'allège d'un cran — la
+    relaxation d'abord, jamais la luxothérapie — avant même d'être
+    affichée, pour que la thérapeute ne présente pas un chiffre qu'elle
+    devra reprendre devant la cliente.
+  */
+  const base = useMemo(
+    () =>
+      prescrire(bareme, depouillement, {
+        seance: grille.seance,
+        guide: grille.guide,
+        tenue: grille.tenue,
+      }),
+    [bareme, depouillement, grille.seance, grille.guide, grille.tenue],
+  );
 
   /** La cure telle qu'elle est à cet instant : formule, puis ajustements. */
   const cure: LignePrescrite[] = useMemo(() => {

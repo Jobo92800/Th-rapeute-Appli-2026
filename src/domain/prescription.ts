@@ -81,33 +81,57 @@ export interface Depouillement {
   raisons: Partial<Record<Prestation, RaisonContreIndication[]>>;
   /** Engagement déclaré : LOW, MID, HIGH. Oriente le discours, pas le prix. */
   engagement: 'LOW' | 'MID' | 'HIGH';
+  /**
+   * LE SOCLE D'I-SHAPE (Flora, 21 décembre 2026).
+   *
+   * Vrai quand une réponse pose l'électrostimulation comme nécessaire et
+   * non plus comme souhaitable : aucune activité physique, ou une masse
+   * musculaire basse à l'InBody. Dans ces deux cas la cliente va perdre du
+   * muscle en même temps que du gras, et le barème ne le voyait qu'à
+   * travers quelques points — en dessous de son premier palier, l'I-Shape
+   * ne sortait pas du tout.
+   *
+   * Le drapeau est posé par le barème (`ISHAPE_SOCLE`), pas par un numéro
+   * de question écrit dans le code : une question déplacée ne doit pas
+   * décrocher la règle sans que personne le voie.
+   */
+  socleIshape: boolean;
   /** Index de la réponse au score InBody, quand il a été saisi. */
   scoreInbody: number | null;
 }
 
-/** Barème de repli, si le barème en base n'en porte pas. */
+/**
+ * Barème de repli, si le barème en base n'en porte pas.
+ *
+ * Les seuils viennent de la spécification de Flora (décembre 2026), auditée
+ * sur 60 000 profils, et le barème en base porte les mêmes. Deux principes
+ * les tiennent : un nombre de séances n'existe que dans {6, 12, 15, 20} —
+ * la relaxation s'arrêtant à 12 —, et la luxothérapie ne descend jamais
+ * sous douze séances.
+ */
 const PALIERS_DEFAUT: Record<Prestation, PalierPrestation[]> = {
   LUXO: [
     { min: 0, s: 12, l: 'prop' },
-    { min: 6, s: 15, l: 'fort' },
-    { min: 10, s: 20, l: 'oblig' },
+    { min: 5, s: 15, l: 'fort' },
+    { min: 11, s: 20, l: 'oblig' },
   ],
   RELAX: [
     { min: 0, s: 0, l: null },
-    { min: 6, s: 5, l: 'prop' },
-    { min: 11, s: 10, l: 'fort' },
+    { min: 4, s: 6, l: 'prop' },
+    { min: 10, s: 12, l: 'fort' },
   ],
   ISHAPE: [
     { min: 0, s: 0, l: null },
-    { min: 5, s: 6, l: 'prop' },
-    { min: 9, s: 12, l: 'fort' },
-    { min: 12, s: 15, l: 'oblig' },
-    { min: 14, s: 20, l: 'oblig' },
+    { min: 3, s: 6, l: 'prop' },
+    { min: 7, s: 12, l: 'fort' },
+    { min: 10, s: 15, l: 'oblig' },
+    { min: 13, s: 20, l: 'oblig' },
   ],
   PRESSO: [
     { min: 0, s: 0, l: null },
-    { min: 3, s: 6, l: 'prop' },
+    { min: 2, s: 6, l: 'prop' },
     { min: 5, s: 12, l: 'fort' },
+    { min: 6, s: 15, l: 'oblig' },
   ],
   /* Jamais prescrit : le Dôme n'entre dans une cure qu'à la main. */
   DOME: [{ min: 0, s: 0, l: null }],
@@ -127,6 +151,7 @@ export function depouiller(bareme: Bareme, reponses: Reponses): Depouillement {
   const contreIndications: Partial<Record<Prestation, ContreIndication>> = {};
   const raisons: Partial<Record<Prestation, RaisonContreIndication[]>> = {};
   let engagement: Depouillement['engagement'] = 'MID';
+  let socleIshape = false;
   let scoreInbody: number | null = null;
 
   bareme.STEPS.forEach((etape, index) => {
@@ -144,6 +169,7 @@ export function depouiller(bareme: Bareme, reponses: Reponses): Depouillement {
       if (typeof drapeau === 'string') {
         if (drapeau === 'ENG_LOW') engagement = 'LOW';
         if (drapeau === 'ENG_HIGH') engagement = 'HIGH';
+        if (drapeau === 'ISHAPE_SOCLE') socleIshape = true;
       } else if (drapeau) {
         for (const [presta, etat] of Object.entries(drapeau)) {
           const p = presta as Prestation;
@@ -164,7 +190,7 @@ export function depouiller(bareme: Bareme, reponses: Reponses): Depouillement {
     }
   });
 
-  return { points, contreIndications, raisons, engagement, scoreInbody };
+  return { points, contreIndications, raisons, engagement, socleIshape, scoreInbody };
 }
 
 /** Le palier atteint pour un nombre de points donné. */
@@ -176,13 +202,139 @@ export function palier(bareme: Bareme, presta: Prestation, points: number): Pali
 }
 
 /**
+ * Le socle d'I-Shape : douze séances, quand une réponse l'impose.
+ *
+ * Sans activité physique, ou avec une masse musculaire déjà basse, la
+ * perte de poids emporte du muscle avec elle. Six séances n'y changent
+ * rien : c'est douze ou rien.
+ */
+export const SOCLE_ISHAPE = 12;
+
+/** Ce que coûte une cure, pour le plafond. Les mêmes lignes que le devis. */
+export interface TarifsCure {
+  /** Le prix d'une séance — le même pour les quatre soins du bilan. */
+  seance: number;
+  /** Le guide alimentaire, dès qu'il y a de la luxothérapie ou de la relaxation. */
+  guide: number;
+  /** La tenue d'électrostimulation, dès qu'il y a de l'I-Shape. */
+  tenue: number;
+}
+
+/**
+ * LE PLAFOND D'UNE CURE (Flora, 21 décembre 2026).
+ *
+ * Au-dessus, le devis ne se discute plus : il se refuse. Ce n'est pas une
+ * question de barème — les réponses peuvent légitimement appeler soixante
+ * séances — c'est une question de ce qu'on peut présenter à une cliente
+ * sans la perdre.
+ */
+export const PLAFOND_CURE = 3200;
+
+/**
+ * L'ordre dans lequel on allège quand le plafond est dépassé.
+ *
+ * La relaxation d'abord : c'est le confort. La pressodynamie ensuite.
+ * L'I-Shape en dernier recours, parce qu'elle tient le muscle. LA
+ * LUXOTHÉRAPIE N'Y EST PAS : elle est la cure, on ne la rabote pas pour
+ * tenir un prix.
+ */
+const ORDRE_ALLEGEMENT: readonly Prestation[] = ['RELAX', 'PRESSO', 'ISHAPE'];
+
+/** Le prix des séances et des options, comme le devis le calcule. */
+export function prixDeLaCure(lignes: LignePrescrite[], tarifs: TarifsCure): number {
+  const retenues = lignesRetenues(lignes);
+  const seances = retenues.reduce((n, l) => n + l.seances, 0);
+  if (seances === 0) return 0;
+
+  const guide = retenues.some((l) => l.presta === 'LUXO' || l.presta === 'RELAX') ? tarifs.guide : 0;
+  const tenue = retenues.some((l) => l.presta === 'ISHAPE') ? tarifs.tenue : 0;
+  return seances * tarifs.seance + guide + tenue;
+}
+
+/** Le palier immédiatement en dessous, ou zéro quand il n'y en a plus. */
+function cranEnDessous(presta: Prestation, seances: number): number {
+  const paliers = PALIERS_SEANCES[presta];
+  let dessous = 0;
+  for (const p of paliers) if (p < seances) dessous = p;
+  return dessous;
+}
+
+/**
+ * Ramène la cure sous le plafond, un cran à la fois.
+ *
+ * On ne calcule pas quoi couper : on descend d'un palier, on regarde le
+ * prix, et on recommence. Une prestation arrivée à son plancher sort de la
+ * cure — en dessous elle ne produit plus rien, et la garder pour la forme
+ * reviendrait à vendre un soin qui ne sert pas.
+ */
+export function plafonnerLePrix(
+  lignes: LignePrescrite[],
+  tarifs: TarifsCure,
+  plafond: number = PLAFOND_CURE,
+): LignePrescrite[] {
+  let cure = lignes;
+
+  /* Chaque tour retire au moins une séance : la boucle ne peut pas tourner. */
+  while (prixDeLaCure(cure, tarifs) > plafond) {
+    const i = ORDRE_ALLEGEMENT.map((presta) =>
+      cure.findIndex((l) => l.presta === presta && l.contreIndication !== 'rem' && l.seances > 0),
+    ).find((rang) => rang >= 0);
+
+    /* Plus rien à alléger : il ne reste que la luxothérapie, qu'on ne touche pas. */
+    if (i === undefined) return cure;
+
+    const ligne = cure[i];
+    cure = cure.map((l, rang) =>
+      rang === i ? { ...l, seances: cranEnDessous(l.presta, ligne.seances) } : l,
+    );
+  }
+
+  return cure;
+}
+
+/**
+ * Aucune complémentaire au-dessus de la luxothérapie.
+ *
+ * Vingt séances d'I-Shape sur douze de luxo décrivent une cure qui n'est
+ * plus une cure de perte de poids. Le barème pouvait l'écrire : les points
+ * de chaque soin se comptent séparément, et rien ne les reliait.
+ *
+ * Les nombres de la luxothérapie — 12, 15, 20 — sont tous des paliers des
+ * autres soins, donc le rabotage retombe toujours sur une durée qui
+ * existe. Quand la luxothérapie est écartée pour raison de santé, la règle
+ * ne s'applique pas : il n'y a plus de référence à respecter.
+ */
+function plafonnerSurLaLuxo(lignes: LignePrescrite[]): LignePrescrite[] {
+  const luxo = lignes.find((l) => l.presta === 'LUXO');
+  if (!luxo || luxo.contreIndication === 'rem') return lignes;
+
+  return lignes.map((l) =>
+    l.presta !== 'LUXO' && l.seances > luxo.seances ? { ...l, seances: luxo.seances } : l,
+  );
+}
+
+/**
  * La prescription qui découle des réponses.
  *
  * La Luxothérapie est toujours là : c'est le soin de la perte de poids,
  * la raison même de la venue. Les autres n'apparaissent qu'au-dessus de
- * leur premier palier.
+ * leur premier palier — sauf l'I-Shape, que deux réponses imposent.
+ *
+ * Les trois règles s'appliquent dans cet ordre, et l'ordre compte : le
+ * socle peut faire entrer l'I-Shape, le plafond de la luxothérapie peut
+ * ensuite la raboter, et le plafond de prix passe en dernier sur ce qui
+ * reste.
  */
-export function prescrire(bareme: Bareme, d: Depouillement): LignePrescrite[] {
+export function prescrire(
+  bareme: Bareme,
+  d: Depouillement,
+  /**
+   * Les tarifs, quand on veut que le plafond de prix s'applique. Sans eux
+   * la prescription sort telle que le barème la calcule : un appel qui ne
+   * parle pas d'argent n'a pas à inventer des prix pour être servi.
+   */
+  tarifs?: TarifsCure,
+): LignePrescrite[] {
   const lignes: LignePrescrite[] = [];
 
   const luxo = palier(bareme, 'LUXO', d.points.LUXO);
@@ -193,18 +345,32 @@ export function prescrire(bareme: Bareme, d: Depouillement): LignePrescrite[] {
     contreIndication: d.contreIndications.LUXO ?? null,
   });
 
+  /*
+    Le socle ne force rien que la santé interdit : une I-Shape retirée le
+    reste, et aucune règle de composition ne la remet au programme.
+  */
+  const socle = d.socleIshape && d.contreIndications.ISHAPE !== 'rem' ? SOCLE_ISHAPE : 0;
+
   for (const presta of ['RELAX', 'ISHAPE', 'PRESSO'] as Prestation[]) {
     const p = palier(bareme, presta, d.points[presta]);
-    if (p.s <= 0) continue;
+    const seances = presta === 'ISHAPE' ? Math.max(p.s, socle) : p.s;
+    if (seances <= 0) continue;
     lignes.push({
       presta,
-      niveau: p.l ?? 'prop',
-      seances: p.s,
+      /*
+        Un soin que le socle impose se dit « fortement conseillé », même
+        quand ses points n'en faisaient qu'une proposition : l'écran et la
+        restitution ne peuvent pas présenter comme une option ce qu'une
+        règle vient d'ajouter.
+      */
+      niveau: seances > p.s ? 'fort' : (p.l ?? 'prop'),
+      seances,
       contreIndication: d.contreIndications[presta] ?? null,
     });
   }
 
-  return lignes;
+  const cure = plafonnerSurLaLuxo(lignes);
+  return tarifs ? plafonnerLePrix(cure, tarifs) : cure;
 }
 
 /*
@@ -219,20 +385,29 @@ export function prescrire(bareme: Bareme, d: Depouillement): LignePrescrite[] {
 
   INTÉGRALE ne transforme rien. C'est la référence.
 
-  ÉQUILIBRE vise −40 % et retombe sur un palier réel. Un nombre de séances
-  ne se divise pas : 15 × 0,6 fait 9, et 9 séances de luxothérapie n'existent
-  pas. On cherche donc le palier autorisé le plus proche de la cible, et la
-  réduction obtenue oscille entre −35 % et −45 % selon les prestations.
-  C'est assumé : on n'annonce pas un pourcentage à la cliente, on annonce un
-  prix. Toutes les prestations sont conservées.
+  ÉQUILIBRE GARDE LA LUXOTHÉRAPIE ENTIÈRE et n'allège que les
+  complémentaires (Flora, 21 décembre 2026). C'est un changement de sens :
+  la formule réduisait tout de 40 %, la luxothérapie comprise, et proposait
+  donc une perte de poids au rabais à celle qui regardait son budget. Elle
+  propose maintenant la même perte de poids, avec moins d'accompagnement
+  autour — ce qui est exactement la question que la cliente se pose.
+
+  Les complémentaires suivent une table écrite à la main, pas un
+  pourcentage : 20 → 12, 15 → 6, 12 → 6, 6 → 6. Un nombre de séances ne se
+  divise pas, et le palier « le plus proche de 60 % » donnait des durées que
+  personne n'avait choisies.
 
   DÉCOUVERTE ne réduit pas, elle choisit. Une seule prestation — la plus
-  prioritaire — gardée au nombre de séances de l'Intégrale, pour que la
-  cliente voie un vrai résultat sur un point plutôt qu'un demi-résultat
-  partout. Sauf quand le bilan n'a prescrit qu'une seule prestation : là,
-  choisir ne veut plus rien dire, et Découverte serait la copie conforme de
-  l'Intégrale. Elle descend alors au palier minimum de cette prestation —
-  sans quoi l'échelle des trois prix cesserait d'être décroissante.
+  prioritaire — pour que la cliente voie un vrai résultat sur un point
+  plutôt qu'un demi-résultat partout. La luxothérapie y garde son nombre de
+  séances Intégrale ; une autre prestation prend sa dose Équilibre, sans
+  quoi Découverte pourrait coûter plus cher qu'Équilibre.
+
+  Et quand le bilan n'a prescrit qu'une seule prestation, choisir ne veut
+  plus rien dire : Découverte serait la copie conforme de l'Intégrale. Elle
+  descend alors au palier minimum de cette prestation — sans quoi l'échelle
+  des trois prix cesserait d'être décroissante (Jonathan, 14 septembre
+  2026).
 */
 
 export type CodeFormule = 'integrale' | 'equilibre' | 'decouverte';
@@ -258,12 +433,12 @@ export const FORMULES: Formule[] = [
  * de chaque liste est le minimum — en dessous, le soin ne produit plus rien.
  */
 export const PALIERS_SEANCES: Record<Prestation, number[]> = {
-  LUXO: [10, 12, 15, 20],
-  RELAX: [5, 10],
-  ISHAPE: [6, 10, 12, 15, 20],
-  PRESSO: [6, 10, 12],
+  LUXO: [12, 15, 20],
+  RELAX: [6, 12],
+  ISHAPE: [6, 12, 15, 20],
+  PRESSO: [6, 12, 15],
   /* Le Dôme, ajouté à la main au Grau-du-Roi : les mêmes paliers que l'I-Shape, faute de règle écrite. */
-  DOME: [6, 10, 12, 15, 20],
+  DOME: [6, 12, 15, 20],
   /*
     Le Psio, à Sérignan : DEUX FORMULES ET PAS UNE DE PLUS — 6 séances à
     351 €, 8 à 468 € (Jonathan, 16 octobre 2026). Ici la liste n'est pas une
@@ -293,7 +468,7 @@ export function minimumSeances(presta: Prestation): number {
 /**
  * Une séance de plus ou de moins, à la main, sur le programme sur mesure.
  *
- * Le « − » s'arrête au minimum de la prestation — 10 en luxo, 6 en I-Shape
+ * Le « − » s'arrête au minimum de la prestation — 12 en luxo, 6 en I-Shape
  * et en presso — et n'y descend jamais en dessous : sous ce nombre, le soin
  * ne produit plus rien, et une cure de quatre luxo n'est pas une cure plus
  * courte, c'est une cure qui ne marche pas (Jonathan, 14 septembre 2026).
@@ -342,8 +517,33 @@ export function palierLePlusProche(presta: Prestation, cible: number): number {
   return retenu;
 }
 
-/** Ce qu'Équilibre vise avant d'être recalé sur un palier. */
+/**
+ * Ce qu'une complémentaire devient en formule Équilibre.
+ *
+ * Une table, pas un calcul : les quatre durées qui existent ont chacune
+ * leur allégée, décidée une fois pour toutes. Le 15 tombe à 6 et non à 12,
+ * parce qu'entre les deux il n'y a pas d'économie qui se voie sur un
+ * devis.
+ */
+const DOSES_EQUILIBRE: Record<number, number> = { 6: 6, 12: 6, 15: 6, 20: 12 };
+
+/** Ce qu'Équilibre vise quand une durée n'est pas dans la table. */
 const PART_EQUILIBRE = 0.6;
+
+/**
+ * Le nombre de séances d'une prestation en formule Équilibre.
+ *
+ * La luxothérapie ne bouge pas. Les autres suivent la table ; une durée
+ * qui n'y figure pas — une vieille ligne, une reprise — retombe sur le
+ * palier le plus proche de 60 %, sans descendre sous le minimum.
+ */
+function doseEquilibre(presta: Prestation, seances: number): number {
+  if (presta === 'LUXO') return seances;
+  return (
+    DOSES_EQUILIBRE[seances] ??
+    Math.max(minimumSeances(presta), palierLePlusProche(presta, seances * PART_EQUILIBRE))
+  );
+}
 
 /**
  * L'ordre dans lequel on départage deux prestations de même niveau.
@@ -357,14 +557,31 @@ const ORDRE_PRIORITE: Prestation[] = ['LUXO', 'ISHAPE', 'PRESSO', 'RELAX'];
 const RANG_NIVEAU: Record<NiveauPresta, number> = { oblig: 3, fort: 2, prop: 1 };
 
 /**
- * La prestation que Découverte retient : le niveau le plus haut, puis
- * l'ordre de priorité. On ne choisit que parmi ce qui est réellement
- * faisable — une prestation écartée pour raison de santé ne peut pas
- * devenir la vitrine de la cure.
+ * La prestation que Découverte retient.
+ *
+ * LA LUXOTHÉRAPIE PERTE DE POIDS D'ABORD, toujours, dès qu'elle est
+ * faisable. C'est la raison de la venue : une Découverte sans elle vend un
+ * accompagnement à une cliente venue perdre du poids.
+ *
+ * La règle était « le niveau le plus haut, puis l'ordre » — et elle
+ * contredisait déjà son propre commentaire. Le socle d'I-Shape l'a rendue
+ * visible : une cliente sédentaire peu marquée sur la luxothérapie voyait
+ * sa Découverte composée de douze séances d'électrostimulation, sans une
+ * seule séance de perte de poids (constaté à l'écran, 21 décembre 2026).
+ * La spécification de Flora dit la même chose en creux, puisqu'elle ne
+ * prévoit d'écarter la luxothérapie que lorsqu'elle est contre-indiquée.
+ *
+ * Quand elle ne l'est pas, on reprend le niveau le plus haut, puis l'ordre
+ * de priorité. On ne choisit que parmi ce qui est réellement faisable —
+ * une prestation écartée pour raison de santé ne peut pas devenir la
+ * vitrine de la cure.
  */
 export function prestationPrioritaire(lignes: LignePrescrite[]): LignePrescrite | null {
   const candidates = lignesRetenues(lignes);
   if (candidates.length === 0) return null;
+
+  const luxo = candidates.find((l) => l.presta === 'LUXO');
+  if (luxo) return luxo;
 
   return candidates.reduce((meilleure, l) => {
     const ecartNiveau = RANG_NIVEAU[l.niveau] - RANG_NIVEAU[meilleure.niveau];
@@ -384,9 +601,7 @@ export function appliquerFormule(
 
   if (formule === 'equilibre') {
     return lignes.map((l) =>
-      l.seances > 0
-        ? { ...l, seances: palierLePlusProche(l.presta, l.seances * PART_EQUILIBRE) }
-        : l,
+      l.seances > 0 ? { ...l, seances: doseEquilibre(l.presta, l.seances) } : l,
     );
   }
 
@@ -403,7 +618,14 @@ export function appliquerFormule(
 
   return lignes.map((l) => {
     if (l.presta !== gardee.presta) return { ...l, seances: 0 };
-    return seule ? { ...l, seances: minimumSeances(l.presta) } : l;
+    if (seule) return { ...l, seances: minimumSeances(l.presta) };
+    /*
+      La vitrine garde sa dose Intégrale quand c'est la luxothérapie : elle
+      est le soin qu'on vient chercher. Une autre prestation prend sa dose
+      Équilibre, sinon Découverte sortirait plus chère qu'Équilibre — une
+      échelle de prix qui remonte au milieu ne s'explique pas.
+    */
+    return l.presta === 'LUXO' ? l : { ...l, seances: doseEquilibre(l.presta, l.seances) };
   });
 }
 
