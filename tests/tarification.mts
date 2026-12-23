@@ -17,6 +17,8 @@ import {
   repartirSeances,
   type GrilleTarifaire,
   dureeCureEnMois,
+  ECHEANCES_MAX,
+  cransDeRedecoupe,
   echeancesCentrePossibles,
   plafondChequesParLuxo,
   pourquoiPasPlusDeCheques,
@@ -266,6 +268,29 @@ export function controlerTarification() {
     (pourquoiPasPlusDeCheques(3, 0) ?? '').includes('dure 3 mois'),
   );
   egal('rien à expliquer avec quatre chèques sur quatre mois', pourquoiPasPlusDeCheques(4, 15), null);
+
+  /*
+    LES CRANS DU REDÉCOUPAGE, ET LA PORTE DE SORTIE (Jonathan, 23 décembre
+    2026). La direction peut ajouter une échéance au-delà du plafond, une
+    par une, pour une cliente qui ne tient pas le rythme convenu — sans
+    avoir à arrêter sa cure et à la refaire.
+  */
+  egal('sans sortir du cadre, les crans sont ceux du plafond', cransDeRedecoupe(3, 3), [1, 2, 3]);
+  egal('un plafond de cinq les donne tous', cransDeRedecoupe(5, 5), [1, 2, 3, 4, 5]);
+  egal('un cran de plus apparaît quand on le choisit', cransDeRedecoupe(3, 4), [1, 2, 3, 4]);
+  egal('et les suivants avec lui', cransDeRedecoupe(3, 6), [1, 2, 3, 4, 5, 6]);
+  /* On revient en arrière en cliquant un cran habituel : les autres disparaissent. */
+  egal('revenir dans le cadre referme la porte', cransDeRedecoupe(3, 2), [1, 2, 3]);
+  /*
+    LA BASE S'ARRÊTE À DOUZE, l'écran s'arrête avant elle : mieux vaut un
+    bouton qui ne s'ouvre plus qu'un message d'erreur devant la cliente.
+  */
+  egal('la limite de la base vaut douze', ECHEANCES_MAX, 12);
+  egal('on ne propose jamais au-delà', cransDeRedecoupe(3, 20).at(-1), 12);
+  egal('douze crans au plus', cransDeRedecoupe(3, 99).length, 12);
+  /* Le plafond le plus bas reste un plancher de crans : le comptant existe toujours. */
+  egal('une cure d’un mois garde le comptant', cransDeRedecoupe(1, 1), [1]);
+  egal('et peut quand même s’étaler si la direction le décide', cransDeRedecoupe(1, 3), [1, 2, 3]);
 
   const centre5 = construireEcheancierCure({
     seances: 20,

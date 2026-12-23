@@ -15,8 +15,9 @@ import {
 } from '../../services/metier';
 import type { ProgrammeComplet } from '../../services/metier';
 import {
-  ECHEANCES_CENTRE,
+  ECHEANCES_MAX,
   LIBELLES_TECHNOLOGIE,
+  cransDeRedecoupe,
   formaterEuros,
   plafondChequesParLuxo,
   formaterEurosJuste,
@@ -402,7 +403,13 @@ export default function OngletProgramme({
                   </p>
 
                   <div className="flex flex-wrap items-center gap-x-5">
-                    <Reechelonner programme={p} lignes={lignes} echeances={echeances} onFait={rafraichir} />
+                    <Reechelonner
+                      programme={p}
+                      lignes={lignes}
+                      echeances={echeances}
+                      horsCadreAutorise={role === 'direction'}
+                      onFait={rafraichir}
+                    />
                     {role === 'direction' && (
                       <CorrigerLesMontants programme={p} echeances={echeances} onFait={rafraichir} />
                     )}
@@ -808,11 +815,14 @@ function Reechelonner({
   programme,
   lignes,
   echeances,
+  horsCadreAutorise,
   onFait,
 }: {
   programme: Programme;
   lignes: LigneProgramme[];
   echeances: Echeance[];
+  /** La direction seulement : ajouter une échéance au-delà du plafond. */
+  horsCadreAutorise: boolean;
   onFait: () => void;
 }) {
   const [ouvert, setOuvert] = useState(false);
@@ -866,7 +876,9 @@ function Reechelonner({
   */
   const seancesLuxo = lignes.find((l) => l.technologie === 'luxo')?.seances_prevues ?? 0;
   const plafond = plafondChequesParLuxo(seancesLuxo) ?? 4;
-  const choix = ECHEANCES_CENTRE.filter((k) => k <= plafond);
+  const choix = cransDeRedecoupe(plafond, n);
+  const horsCadre = n > plafond;
+  const peutEnAjouter = horsCadreAutorise && n < ECHEANCES_MAX;
 
   const apercu = reechelonner(
     echeances,
@@ -928,7 +940,26 @@ function Reechelonner({
             {c}×
           </button>
         ))}
+        {peutEnAjouter && (
+          <button
+            type="button"
+            onClick={() => setN(n + 1)}
+            className="inline-flex items-center gap-1 rounded-full border border-dashed border-amber-400 bg-white px-3 py-1.5 text-xs font-semibold text-amber-800 transition-colors hover:border-amber-500 hover:bg-amber-50"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            Une échéance de plus
+          </button>
+        )}
       </div>
+
+      {horsCadre && (
+        <p className="mt-2.5 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+          <b>Hors du cadre habituel.</b> Cette cure ouvre {plafond} chèque
+          {plafond > 1 ? 's' : ''} au plus, vous en écrivez {n}. Le montant ne change pas, mais le
+          dernier chèque sera encaissé bien après la dernière séance. À réserver à une cliente qui
+          ne peut pas tenir le rythme convenu.
+        </p>
+      )}
 
       <ul className="mt-2.5 space-y-0.5 text-xs text-ardoise-600">
         {apercu.echeances.map((e) => (

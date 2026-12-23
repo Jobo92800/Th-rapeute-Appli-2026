@@ -312,6 +312,45 @@ export function echeancesCentrePossibles(dureeMois: number, seancesLuxo = 0): nu
 }
 
 /**
+ * Le plus grand nombre d'échéances qu'on puisse écrire sur une cure.
+ *
+ * Ce n'est pas une règle de la maison, c'est la limite de la base : la
+ * fonction `reechelonner_les_echeances` refuse au-delà de douze. On la
+ * recopie ici pour que l'écran s'arrête avant elle, plutôt que de laisser
+ * la cliente devant un message d'erreur.
+ */
+export const ECHEANCES_MAX = 12;
+
+/**
+ * Les crans proposés au redécoupage d'une cure déjà signée.
+ *
+ * LES CRANS HABITUELS, D'ABORD : ceux que les séances de luxothérapie
+ * autorisent, trois, quatre ou cinq. C'est le plafond de la signature, et
+ * il vaut aussi après coup — sans quoi une cure signée en trois se
+ * redécouperait en cinq par la petite porte.
+ *
+ * ET UNE PORTE DE SORTIE (Jonathan, 23 décembre 2026). Une cliente qui ne
+ * peut pas tenir le rythme convenu ne doit pas obliger à arrêter sa cure et
+ * à la refaire pour une histoire de chèques. La direction peut donc ajouter
+ * une échéance, puis une autre, au-delà du plafond. Chaque cran de plus est
+ * un geste délibéré : on ne les propose pas d'avance, on les ouvre un par
+ * un, et l'écran dit clairement qu'on est sorti du cadre.
+ *
+ * `n` est le nombre retenu : les crans au-delà du plafond n'apparaissent que
+ * jusqu'à lui, pour que celui qui est choisi soit toujours visible, et qu'on
+ * puisse revenir en arrière en cliquant un cran habituel.
+ */
+export function cransDeRedecoupe(plafond: number, n: number): number[] {
+  const usuels = ECHEANCES_CENTRE.filter((k) => k <= plafond);
+  const dernier = usuels[usuels.length - 1] ?? 1;
+  const horsCadre: number[] = [];
+  for (let k = dernier + 1; k <= Math.min(Math.floor(n), ECHEANCES_MAX); k += 1) {
+    horsCadre.push(k);
+  }
+  return [...usuels, ...horsCadre];
+}
+
+/**
  * Pourquoi il n'y a pas plus de chèques que ça — la phrase que l'écran
  * affiche sous les boutons. Sans elle, la thérapeute croit à une panne :
  * le 4× était là il y a dix secondes. Null quand il n'y a rien à dire.
