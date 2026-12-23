@@ -61,7 +61,7 @@ export interface Prescription {
   montantTotal: number;
   modeReglement: ModeReglement;
   frais: number;
-  echeances: Array<{ rang: number; montant: number }>;
+  echeances: Array<{ rang: number; montant: number; type?: 'acompte' | 'echeance' | 'bilan' }>;
 }
 
 interface Props {
@@ -300,6 +300,28 @@ export default function CompositionCure({
   const [creneaux, setCreneaux] = useState<number | null>(null);
 
   /*
+    LE BILAN DÉJÀ RÉGLÉ (Jonathan, 23 décembre 2026).
+
+    Le cas qui manquait : une cliente règle son BioPortrait 29 € en prenant
+    rendez-vous, ne signe pas le jour du bilan, et revient une semaine plus
+    tard prendre sa cure. La cure se compose alors ici, et non sur le devis
+    du bilan — où la case existe depuis toujours. Sans elle, on lui
+    réclamait ces 29 € une seconde fois.
+
+    Rangée par défaut, et pour cause : le cas courant sur cet écran est une
+    cliente qui repart pour une deuxième cure, dont le bilan a été facturé
+    avec la première. La thérapeute ne la coche que si la cliente a payé son
+    bilan et n'a pas encore eu de cure.
+
+    À ne pas confondre avec l'acompte juste au-dessus. L'acompte répartit SA
+    cure : elle ne peut pas tout donner aujourd'hui, le total ne bouge pas et
+    le reste suivra. Ici, l'argent est déjà entré, avant qu'on la voie : la
+    cure garde son prix, c'est ce qu'il reste à régler qui baisse d'autant.
+  */
+  const [bilanRegleEnLigne, setBilanRegleEnLigne] = useState(false);
+  const dejaRegle = bilanRegleEnLigne ? grille.bilan : 0;
+
+  /*
     Le même plafond qu'au bilan : la cure ne se règle pas plus longtemps
     qu'elle ne dure. La Relaxation et le Psio ne comptent pas parmi les soins
     principaux — ils s'ajoutent à une venue existante au lieu d'en demander
@@ -349,8 +371,9 @@ export default function CompositionCure({
         methode,
         n: nRetenu,
         acompte,
+        bilanDejaRegle: dejaRegle,
       }),
-    [detail, grille.seance, methode, nRetenu, acompte],
+    [detail, grille.seance, methode, nRetenu, acompte, dejaRegle],
   );
 
   useEffect(() => {
@@ -888,6 +911,31 @@ export default function CompositionCure({
           </div>
         )}
 
+        {/*
+          Le bilan déjà réglé. Toujours visible, et sous les deux méthodes :
+          chez Alma non plus le crédit ne finance pas ce qui est déjà encaissé.
+        */}
+        <div className="mt-4 border-t border-ardoise-100 pt-3">
+          <label className="flex cursor-pointer items-start gap-2.5 text-left">
+            <input
+              type="checkbox"
+              checked={bilanRegleEnLigne}
+              onChange={(e) => setBilanRegleEnLigne(e.target.checked)}
+              className="mt-0.5 h-4 w-4 shrink-0 rounded border-ardoise-300 accent-rose-500"
+            />
+            <span className="text-xs leading-snug text-ardoise-600">
+              <span className="font-semibold text-ardoise-900">
+                Bilan déjà réglé ({formaterEuros(grille.bilan)})
+              </span>
+              <span className="block">
+                {bilanRegleEnLigne
+                  ? 'Déduit de ce qu’elle règle. La cure garde son prix.'
+                  : 'À cocher si elle a payé son bilan et n’a pas encore eu de cure.'}
+              </span>
+            </span>
+          </label>
+        </div>
+
         {echeancier.echeances.length > 1 && (
           <div className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-5">
             {echeancier.echeances.map((e) => (
@@ -896,7 +944,10 @@ export default function CompositionCure({
                 className={`rounded-lg border px-3 py-2 ${
                   e.type === 'acompte'
                     ? 'border-marine-300 bg-marine-50'
-                    : 'border-ardoise-200 bg-ardoise-50'
+                    : e.type === 'bilan'
+                      ? /* Déjà encaissé : une ligne qui ne se réclame pas. */
+                        'border-dashed border-ardoise-300 bg-white'
+                      : 'border-ardoise-200 bg-ardoise-50'
                 }`}
               >
                 <div
@@ -904,9 +955,14 @@ export default function CompositionCure({
                     e.type === 'acompte' ? 'text-marine-700' : 'text-ardoise-400'
                   }`}
                 >
-                  {e.type === 'acompte' ? 'Acompte' : `${e.rang}${e.rang === 1 ? 'ère' : 'ème'}`}
+                  {e.type === 'acompte'
+                    ? 'Acompte'
+                    : e.type === 'bilan'
+                      ? 'Bilan réglé'
+                      : `${e.rang}${e.rang === 1 ? 'ère' : 'ème'}`}
                 </div>
                 <div className="chiffres text-sm font-bold text-ardoise-900">
+                  {e.type === 'bilan' ? '− ' : ''}
                   {formaterEurosJuste(e.montant)}
                 </div>
               </div>
