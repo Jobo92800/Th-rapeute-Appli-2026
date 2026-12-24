@@ -442,12 +442,28 @@ export async function creerProgramme(n: NouveauProgramme): Promise<Programme> {
           };
         }
 
+        /*
+          TOUTES LES LIGNES ONT LES MÊMES COLONNES (Jonathan, 24 décembre 2026).
+
+          Les trois formes ci-dessus doivent décrire exactement les mêmes
+          colonnes, même pour n'y mettre que du vide. Une insertion groupée
+          part en une seule requête, dont les colonnes sont la réunion de
+          celles qu'on envoie : une ligne qui n'en nomme pas une s'en voit
+          écrire NULL, et non la valeur par défaut de la base. Avec une cure
+          réglée par chèques et un bilan déjà payé, le bilan apportait les
+          colonnes « statut » et « moyen », et les chèques recevaient NULL
+          dans « statut », que la base refuse. La cure ne s'enregistrait plus.
+        */
         return {
           programme_id: programme.id,
           type,
           rang: ech.rang,
           montant: ech.montant,
           date_prevue: dates[rangDate++],
+          moyen: null,
+          statut: 'a_venir' as const,
+          date_reglement: null,
+          note: null,
         };
       }),
     );
